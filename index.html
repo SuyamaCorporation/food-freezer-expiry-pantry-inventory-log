@@ -1,0 +1,228 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>冷凍食品 期限 パントリー在庫ログ</title>
+<script src="https://cdn.tailwindcss.com"></script>
+<style>
+  body { font-family: 'Segoe UI', sans-serif; }
+  .expire-danger { background-color: #fee2e2; border-left: 4px solid #ef4444; }
+  .expire-warning { background-color: #fef9c3; border-left: 4px solid #f59e0b; }
+  .expire-ok { background-color: #dcfce7; border-left: 4px solid #22c55e; }
+</style>
+</head>
+<body class="bg-blue-50 min-h-screen">
+
+<div class="max-w-2xl mx-auto px-4 py-8">
+  <div class="flex items-center gap-3 mb-6">
+    <span class="text-4xl" aria-hidden="true">🧊</span>
+    <h1 class="text-2xl font-bold text-blue-900">冷凍食品 パントリー在庫ログ</h1>
+  </div>
+
+  <!-- 追加フォーム -->
+  <div class="bg-white rounded-2xl shadow p-6 mb-6" role="form" aria-label="食材登録フォーム">
+    <h2 class="text-lg font-semibold text-gray-700 mb-4">食材を追加</h2>
+    <div class="grid grid-cols-1 gap-3">
+      <div>
+        <label for="foodName" class="block text-sm font-medium text-gray-600 mb-1">食材名 <span class="text-red-500">*</span></label>
+        <input id="foodName" type="text" placeholder="例: 鶏もも肉、冷凍餃子..." maxlength="50"
+          class="w-full border border-gray-300 rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-blue-400"
+          aria-required="true">
+      </div>
+      <div class="grid grid-cols-2 gap-3">
+        <div>
+          <label for="savedDate" class="block text-sm font-medium text-gray-600 mb-1">保存日 <span class="text-red-500">*</span></label>
+          <input id="savedDate" type="date"
+            class="w-full border border-gray-300 rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-blue-400"
+            aria-required="true">
+        </div>
+        <div>
+          <label for="expiryDate" class="block text-sm font-medium text-gray-600 mb-1">推奨消費期限 <span class="text-red-500">*</span></label>
+          <input id="expiryDate" type="date"
+            class="w-full border border-gray-300 rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-blue-400"
+            aria-required="true">
+        </div>
+      </div>
+      <div class="grid grid-cols-2 gap-3">
+        <div>
+          <label for="category" class="block text-sm font-medium text-gray-600 mb-1">カテゴリ</label>
+          <select id="category"
+            class="w-full border border-gray-300 rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-blue-400">
+            <option value="肉類">肉類</option>
+            <option value="魚介類">魚介類</option>
+            <option value="野菜">野菜</option>
+            <option value="加工食品">加工食品</option>
+            <option value="ご飯・麺類">ご飯・麺類</option>
+            <option value="デザート">デザート</option>
+            <option value="その他">その他</option>
+          </select>
+        </div>
+        <div>
+          <label for="quantity" class="block text-sm font-medium text-gray-600 mb-1">数量</label>
+          <input id="quantity" type="text" placeholder="例: 500g、3袋..." maxlength="20"
+            class="w-full border border-gray-300 rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-blue-400">
+        </div>
+      </div>
+      <button onclick="addItem()" aria-label="食材をリストに追加"
+        class="bg-blue-600 hover:bg-blue-700 text-white font-semibold rounded-lg px-4 py-2 text-sm transition">
+        + 追加する
+      </button>
+    </div>
+    <p id="formError" class="text-red-500 text-sm mt-2 hidden" role="alert"></p>
+  </div>
+
+  <!-- フィルター・統計 -->
+  <div class="bg-white rounded-2xl shadow px-6 py-4 mb-4 flex flex-wrap items-center gap-3">
+    <div class="flex items-center gap-2 flex-1">
+      <label for="filterCat" class="text-sm text-gray-600">カテゴリ:</label>
+      <select id="filterCat" onchange="renderList()"
+        class="border border-gray-300 rounded-lg px-2 py-1 text-sm focus:outline-none focus:ring-2 focus:ring-blue-400">
+        <option value="all">すべて</option>
+        <option value="肉類">肉類</option>
+        <option value="魚介類">魚介類</option>
+        <option value="野菜">野菜</option>
+        <option value="加工食品">加工食品</option>
+        <option value="ご飯・麺類">ご飯・麺類</option>
+        <option value="デザート">デザート</option>
+        <option value="その他">その他</option>
+      </select>
+    </div>
+    <div id="stats" class="text-sm text-gray-500"></div>
+  </div>
+
+  <!-- アラートバナー -->
+  <div id="alertBanner" class="hidden bg-red-100 border border-red-300 rounded-xl px-4 py-3 mb-4 text-red-800 text-sm font-medium" role="alert"></div>
+
+  <!-- リスト -->
+  <div id="itemList" aria-live="polite" aria-label="冷凍食品一覧"></div>
+
+  <p class="text-center text-xs text-gray-400 mt-6">データはブラウザのlocalStorageに保存されます</p>
+</div>
+
+<script>
+  function escapeHTML(str) {
+    return String(str)
+      .replace(/&/g, '&amp;')
+      .replace(/</g, '&lt;')
+      .replace(/>/g, '&gt;')
+      .replace(/"/g, '&quot;')
+      .replace(/'/g, '&#39;');
+  }
+
+  const STORAGE_KEY = 'freezer_pantry_v1';
+
+  function loadItems() {
+    try { return JSON.parse(localStorage.getItem(STORAGE_KEY)) || []; }
+    catch { return []; }
+  }
+
+  function saveItems(items) {
+    localStorage.setItem(STORAGE_KEY, JSON.stringify(items));
+  }
+
+  function getDaysLeft(expiryDate) {
+    const now = new Date(); now.setHours(0,0,0,0);
+    const exp = new Date(expiryDate); exp.setHours(0,0,0,0);
+    return Math.round((exp - now) / 86400000);
+  }
+
+  function addItem() {
+    const name = document.getElementById('foodName').value.trim();
+    const saved = document.getElementById('savedDate').value;
+    const expiry = document.getElementById('expiryDate').value;
+    const category = document.getElementById('category').value;
+    const quantity = document.getElementById('quantity').value.trim();
+    const errEl = document.getElementById('formError');
+
+    if (!name) { showError('食材名を入力してください'); return; }
+    if (!saved) { showError('保存日を入力してください'); return; }
+    if (!expiry) { showError('推奨消費期限を入力してください'); return; }
+    if (expiry < saved) { showError('消費期限は保存日以降の日付を入力してください'); return; }
+    errEl.classList.add('hidden');
+
+    const items = loadItems();
+    items.push({ id: Date.now(), name, saved, expiry, category, quantity });
+    saveItems(items);
+    document.getElementById('foodName').value = '';
+    document.getElementById('quantity').value = '';
+    renderList();
+  }
+
+  function showError(msg) {
+    const el = document.getElementById('formError');
+    el.textContent = msg;
+    el.classList.remove('hidden');
+  }
+
+  function removeItem(id) {
+    const items = loadItems().filter(i => i.id !== id);
+    saveItems(items);
+    renderList();
+  }
+
+  function renderList() {
+    const filterCat = document.getElementById('filterCat').value;
+    let items = loadItems();
+    // 期限切れ順でソート
+    items.sort((a, b) => new Date(a.expiry) - new Date(b.expiry));
+
+    const filtered = filterCat === 'all' ? items : items.filter(i => i.category === filterCat);
+
+    // 統計
+    const expired = items.filter(i => getDaysLeft(i.expiry) < 0).length;
+    const soon = items.filter(i => { const d = getDaysLeft(i.expiry); return d >= 0 && d <= 7; }).length;
+    document.getElementById('stats').textContent = `全 ${items.length} 件 | 期限切れ ${expired} 件 | 7日以内 ${soon} 件`;
+
+    // アラートバナー
+    const alertBanner = document.getElementById('alertBanner');
+    const expiredItems = items.filter(i => getDaysLeft(i.expiry) < 0);
+    if (expiredItems.length > 0) {
+      alertBanner.classList.remove('hidden');
+      alertBanner.textContent = `⚠️ 期限切れ: ${expiredItems.map(i => escapeHTML(i.name)).join('、')} — 早めに確認してください`;
+    } else {
+      alertBanner.classList.add('hidden');
+    }
+
+    const container = document.getElementById('itemList');
+    if (filtered.length === 0) {
+      container.innerHTML = `<div class="text-center py-12 text-gray-400 text-sm">まだ食材が登録されていません<br>上のフォームから追加してください</div>`;
+      return;
+    }
+
+    container.innerHTML = filtered.map(item => {
+      const days = getDaysLeft(item.expiry);
+      let cls = 'expire-ok';
+      let badge = '';
+      if (days < 0) { cls = 'expire-danger'; badge = `<span class="bg-red-500 text-white text-xs px-2 py-0.5 rounded-full">${Math.abs(days)}日超過</span>`; }
+      else if (days <= 7) { cls = 'expire-warning'; badge = `<span class="bg-yellow-500 text-white text-xs px-2 py-0.5 rounded-full">残${days}日</span>`; }
+      else { badge = `<span class="bg-green-500 text-white text-xs px-2 py-0.5 rounded-full">残${days}日</span>`; }
+
+      return `
+        <div class="${cls} rounded-xl p-4 mb-3 flex items-start justify-between gap-2" role="listitem">
+          <div class="flex-1 min-w-0">
+            <div class="flex items-center gap-2 flex-wrap mb-1">
+              <span class="font-semibold text-gray-800 truncate">${escapeHTML(item.name)}</span>
+              ${badge}
+              <span class="text-xs bg-gray-100 text-gray-600 px-2 py-0.5 rounded-full">${escapeHTML(item.category)}</span>
+            </div>
+            <div class="text-xs text-gray-500 flex gap-3 flex-wrap">
+              <span>保存日: ${escapeHTML(item.saved)}</span>
+              <span>期限: ${escapeHTML(item.expiry)}</span>
+              ${item.quantity ? `<span>数量: ${escapeHTML(item.quantity)}</span>` : ''}
+            </div>
+          </div>
+          <button onclick="removeItem(${item.id})" aria-label="${escapeHTML(item.name)}を削除"
+            class="text-gray-400 hover:text-red-500 transition text-lg leading-none flex-shrink-0">✕</button>
+        </div>`;
+    }).join('');
+  }
+
+  // 初期値: 今日の日付
+  const today = new Date().toISOString().split('T')[0];
+  document.getElementById('savedDate').value = today;
+
+  renderList();
+</script>
+</body>
+</html>
